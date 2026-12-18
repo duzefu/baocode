@@ -1337,7 +1337,7 @@ class MarkdownEditorState extends State<MarkdownEditor>
         controller.selection = TextSelection.collapsed(offset: at);
       }
     } else if (count == 2) {
-      final (start, end) = _wordAt(at);
+      final (start, end) = _wordAt(at, last ?? details.globalPosition);
       _dragFrom = TextSelection(baseOffset: start, extentOffset: end);
       controller.selection = _dragFrom;
     } else {
@@ -1406,7 +1406,7 @@ class MarkdownEditorState extends State<MarkdownEditor>
     if (_tapCount >= 2 && !from.isCollapsed) {
       // By words (or lines), the first one's kept.
       final (start, end) = _tapCount == 2
-          ? _wordAt(at)
+          ? _wordAt(at, global)
           : (
               controller.lineStart(controller.lineAt(at)),
               controller.lineEnd(controller.lineAt(at)),
@@ -1425,16 +1425,16 @@ class MarkdownEditorState extends State<MarkdownEditor>
     );
   }
 
-  /// The word at [offset] (its line's, as laid out where it is).
-  (int, int) _wordAt(int offset) {
+  /// 用 [offset] 定位行，再按 [global] 命中的字符选词。
+  (int, int) _wordAt(int offset, Offset global) {
     final line = controller.lineAt(offset);
     final start = controller.lineStart(line);
-    final column = offset - start;
     final box = _boxOf(line);
     if (box != null && box.paragraph != null) {
-      final (from, to) = box.wordAt(column);
+      final (from, to) = box.wordAt(global);
       return (start + from, start + math.max(from, to));
     }
+    final column = offset - start;
     final text = controller.lines.content(line);
     var from = column;
     var to = column;
@@ -2654,7 +2654,7 @@ class MarkdownEditorState extends State<MarkdownEditor>
                       if (!_focus.hasPrimaryFocus) _focus.requestFocus();
                       final at = offsetAt(details.globalPosition);
                       if (at == null) return;
-                      final (start, end) = _wordAt(at);
+                      final (start, end) = _wordAt(at, details.globalPosition);
                       _select(
                         TextSelection(baseOffset: start, extentOffset: end),
                       );
@@ -2755,6 +2755,24 @@ class _MouseSelect extends TapAndPanGestureRecognizer {
       );
 
   final bool Function(PointerDownEvent event) _allows;
+
+  // 按下时的轻微抖动会重置连续点击计数。拖选开始后不再过滤移动。
+  static const _mouseDrift = 3.0;
+  Offset? _downAt;
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerDownEvent && event.kind == PointerDeviceKind.mouse) {
+      _downAt = event.position;
+    } else if (_downAt case final down?) {
+      if (event is PointerMoveEvent &&
+          (event.position - down).distance <= _mouseDrift) {
+        return;
+      }
+      _downAt = null;
+    }
+    super.handleEvent(event);
+  }
 
   @override
   bool isPointerAllowed(PointerEvent event) =>

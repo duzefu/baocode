@@ -298,12 +298,14 @@ class RenderMdLine extends RenderProxyBox {
     return offsets.toSource(position.offset);
   }
 
-  /// The word at [column] (from, to).
-  (int, int) wordAt(int column) {
+  /// [global] 命中的词。保留点击位置的方向，避免在字的右半边选到下一个词。
+  (int, int) wordAt(Offset global) {
     final paragraph = this.paragraph;
     if (paragraph == null) return (0, offsets.sourceLength);
-    final shown = offsets.toShown(column);
-    final range = paragraph.getWordBoundary(TextPosition(offset: shown));
+    final position = paragraph.getPositionForOffset(
+      paragraph.globalToLocal(global),
+    );
+    final range = paragraph.getWordBoundary(position);
     return (offsets.toSource(range.start), _sourceEnd(range.end));
   }
 

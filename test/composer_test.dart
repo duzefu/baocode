@@ -1149,41 +1149,40 @@ void main() {
   });
 
   testWidgets(
-    'double-clicking the composer with nothing selected selects all',
+    'double-clicking a number or word in Chinese selects only that word',
     (tester) async {
       await pumpScreen(tester);
-      await typeText(tester, 'hello world');
-      final editor = composerEditor();
-      final position = tester.getTopLeft(editor) + const Offset(95, 12);
+      await typeText(tester, '第123次打开GitHub看看\n下一行');
+      final editor = tester.state<MarkdownEditorState>(composerEditor());
+      final controller = editor.controller;
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      Future<void> doubleClick() async {
+      Future<void> click(Offset position) async {
         await mouse.down(position);
         await mouse.up();
         await tester.pump(const Duration(milliseconds: 100));
-        await mouse.down(position);
-        await mouse.up();
-        await tester.pump(const Duration(milliseconds: 500));
       }
 
-      final controller = composerController(tester);
       String selected() => controller.selection.textInside(controller.text);
-      await doubleClick();
-      expect(selected(), 'hello world');
-      // With text selected, a double-click selects a word as usual.
-      await doubleClick();
-      expect(selected(), 'world');
-      // A click puts the selection away; the next double-click selects all.
-      await mouse.down(position);
-      await mouse.up();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(selected(), isEmpty);
-      await doubleClick();
-      expect(selected(), 'hello world');
+      for (final word in ['123', 'GitHub']) {
+        final start = controller.text.indexOf(word);
+        final position = editor.caretRect(start + 1)!.center;
+        await click(position);
+        expect(selected(), isEmpty);
+        await click(position);
+        expect(selected(), word);
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      final lastDigit = editor.caretRect(4)!.center - const Offset(1, 0);
+      await click(lastDigit);
+      await click(lastDigit);
+      expect(selected(), '123');
+      await click(lastDigit);
+      expect(selected(), '第123次打开GitHub看看');
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    variant: TargetPlatformVariant.desktop(),
   );
 
-  testWidgets('a double-click that moves a pixel or two still selects all', (
+  testWidgets('a double-click that moves a pixel or two still selects a word', (
     tester,
   ) async {
     await pumpScreen(tester);
@@ -1205,7 +1204,7 @@ void main() {
     await click();
     await tester.pump(const Duration(milliseconds: 500));
     final controller = composerController(tester);
-    expect(controller.selection.textInside(controller.text), 'hello world');
+    expect(controller.selection.textInside(controller.text), 'world');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a mouse drag selection follows every move, unthrottled', (
@@ -1751,7 +1750,7 @@ void main() {
       expect(controller.shownText, 'h');
     }, variant: TargetPlatformVariant.desktop());
 
-    testWidgets('double-clicking in the message editor selects all', (
+    testWidgets('double-clicking in the message editor selects a word', (
       tester,
     ) async {
       await pumpScreen(tester);
@@ -1775,7 +1774,7 @@ void main() {
       await mouse.down(position);
       await mouse.up();
       await tester.pump();
-      expect(controller.selection.textInside(controller.text), 'hello world');
+      expect(controller.selection.textInside(controller.text), 'world');
     });
 
     testWidgets('dragging across a message selects instead of editing', (
