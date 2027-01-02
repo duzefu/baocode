@@ -162,6 +162,7 @@ jobs:
   remote:
     name: Remote server
     needs: check
+    if: github.event_name != 'workflow_dispatch'
     uses: ./.github/workflows/remote.yml
 
   # Each build once per edition (check's editions): the channel build's
@@ -171,6 +172,7 @@ jobs:
     # Not after the remote server: its artifact is waited for once the app
     # is built (wait-for-artifact), the two built side by side.
     needs: check
+    if: github.event_name != 'workflow_dispatch'
     runs-on: macos-15
     strategy:
       # One edition failing leaves the other building, to be re-run alone.
@@ -286,20 +288,17 @@ jobs:
   windows:
     name: Build for Windows (${{ matrix.arch }}, ${{ matrix.edition }})
     # Not after the remote server: its artifact is waited for once the app
-    # is built (wait-for-artifact), the two built side by side.
+    # is built (wait-for-artifact), the two built side by side. On
+    # workflow_dispatch, only x64 is built and packaged directly against the
+    # published remote server (--remote-release latest).
     needs: check
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     strategy:
       # One edition failing leaves the other building, to be re-run alone.
       fail-fast: false
       matrix:
-        arch: [x64, arm64]
+        arch: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["x64"]' || '["x64","arm64"]') }}
         edition: ${{ fromJSON(needs.check.outputs.editions) }}
-        include:
-          - arch: x64
-            runner: windows-latest
-          - arch: arm64
-            runner: windows-11-arm
     env:
       SUFFIX: ${{ matrix.edition == 'channel' && '-channel' || '' }}
       # The x64 installer's name has no arch, as it always had.
@@ -338,16 +337,24 @@ jobs:
         uses: ./.github/actions/bao-asr-prebuilt
       - if: steps.iroh.outputs.hit != 'true' || steps.asr.outputs.hit != 'true'
         uses: ./.github/actions/setup-rust
+      - name: Build and package (with published remote server)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          BAOCODE_PLUGIN_BASELINE: ${{ needs.check.outputs.build_epoch }}
+        run: dart run tool/build_windows.dart --remote-release latest --arch ${{ matrix.arch }} ${{ matrix.edition == 'channel' && '--channel' || '' }}
       - name: Build
+        if: github.event_name != 'workflow_dispatch'
         env:
           BAOCODE_PLUGIN_BASELINE: ${{ needs.check.outputs.build_epoch }}
         run: dart run tool/build_windows.dart --build-only --arch ${{ matrix.arch }} ${{ matrix.edition == 'channel' && '--channel' || '' }}
-      - uses: ./.github/actions/wait-for-artifact
+      - if: github.event_name != 'workflow_dispatch'
+        uses: ./.github/actions/wait-for-artifact
         with:
           name: remote
           path: build/remote
           job: Remote server / Build the remote server
       - name: Package
+        if: github.event_name != 'workflow_dispatch'
         run: dart run tool/build_windows.dart --skip-build --remote-built --arch ${{ matrix.arch }} ${{ matrix.edition == 'channel' && '--channel' || '' }}
       - uses: actions/upload-artifact@v6
         with:
@@ -368,6 +375,7 @@ jobs:
     # Not after the remote server: its artifact is waited for once the app
     # is built (wait-for-artifact), the two built side by side.
     needs: check
+    if: github.event_name != 'workflow_dispatch'
     # Built in a container of the oldest Ubuntu it is for: its glibc and GTK
     # are what the package runs on from there up. 20.04's glibc 2.31 is
     # Kylin V10's and UOS 20's (#851); the channel build's login window needs
